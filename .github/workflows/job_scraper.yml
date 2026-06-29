@@ -1,0 +1,38 @@
+name: Gather Cloud Internships
+
+on:
+  workflow_dispatch: # Allows you to run this manually with one click
+  schedule:
+    - cron: '0 0 * * 1' # Automatically runs every Monday at midnight
+
+jobs:
+  scrape-jobs:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout Repository
+      uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.10'
+
+    - name: Install Dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install requests pandas openpyxl
+
+    - name: Run Job Scraper Script
+      env:
+        ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
+        ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
+      run: python fetch_jobs.py
+
+    - name: Commit and Push Excel Sheet
+      run: |
+        git config --global user.name "GitHub Action Bot"
+        git config --global user.email "actions@github.com"
+        git add Cloud_Internships_List.xlsx
+        git commit -m "Automated Update: Gathered latest 100 Internship Links" || echo "No changes to commit"
+        git push
