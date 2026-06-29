@@ -8,10 +8,6 @@ on:
 jobs:
   scrape-jobs:
     runs-on: ubuntu-latest
-    
-    # This explicitly gives the runner permission to push files back to your repo
-    permissions:
-      contents: write
 
     steps:
     - name: Checkout Repository
@@ -33,10 +29,8 @@ jobs:
         ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
       run: python fetch_jobs.py
 
-    - name: Commit and Push Excel Sheet
-      run: |
-        git config --global user.name "GitHub Action Bot"
-        git config --global user.email "actions@github.com"
-        git add Cloud_Internships_List.xlsx
-        git commit -m "Automated Update: Gathered latest 100 Internship Links" || echo "No changes to commit"
-        git push
+    - name: Upload Excel Sheet as Artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: Internship-Links-Excel
+        path: Cloud_Internships_List.xlsx
