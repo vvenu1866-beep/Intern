@@ -8,6 +8,10 @@ on:
 jobs:
   scrape-jobs:
     runs-on: ubuntu-latest
+    
+    # This explicitly gives the runner permission to push files back to your repo
+    permissions:
+      contents: write
 
     steps:
     - name: Checkout Repository
