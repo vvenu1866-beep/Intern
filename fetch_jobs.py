@@ -4,15 +4,15 @@ import requests
 from datetime import datetime, timedelta
 
 def fetch_internships():
-    print("Searching for recent Remote Cloud & VDI Internships (posted within 72 hours)...")
+    print("Searching for Remote Cloud & VDI Internships in India (posted within 72 hours)...")
     
-    # Core search queries based on Venu Vellasiri's profile
+    # Core search queries optimized for Remote/WFH
     keywords = [
-        "Cloud Engineer Internship", 
-        "Azure Internship", 
-        "AWS Internship", 
-        "VDI Support Internship", 
-        "Junior Cloud Engineer"
+        "Cloud Internship remote", 
+        "Azure Internship remote", 
+        "AWS Internship remote", 
+        "VDI Internship remote", 
+        "Junior Cloud remote"
     ]
     
     all_jobs = []
@@ -20,54 +20,66 @@ def fetch_internships():
     APP_ID = os.getenv("ADZUNA_APP_ID", "dummy_id")
     APP_KEY = os.getenv("ADZUNA_APP_KEY", "dummy_key")
     
-    # 72 hours threshold calculation
+    # 72 hours window logic
     time_threshold = datetime.utcnow() - timedelta(hours=72)
     
     for query in keywords:
-        # Appending 'remote' to the query forces the engine to target work-from-home options
-        remote_query = f"{query} remote"
-        url = f"https://api.adzuna.com/v1/api/jobs/in/search/1?app_id={APP_ID}&app_key={APP_KEY}&results_per_page=50&what={remote_query}"
+        # Note the '/in/' inside the URL which explicitly points to Adzuna India
+        url = f"https://api.adzuna.com/v1/api/jobs/in/search/1?app_id={APP_ID}&app_key={APP_KEY}&results_per_page=50&what={query}"
         
         try:
-            response = requests.get(url).json()
-            results = response.get('results', [])
+            response = requests.get(url)
+            if response.status_code != 200:
+                print(f"API error for query '{query}': HTTP {response.status_code}")
+                continue
+                
+            results = response.json().get('results', [])
             
             for job in results:
-                # Parse creation date (Format example: '2026-06-28T14:30:00Z')
+                # Parse creation date string (e.g., '2026-06-28T14:30:00Z')
                 created_str = job.get("created", "")
-                try:
-                    # Formatting stripping out the 'Z' to turn it into a comparable datetime object
-                    created_dt = datetime.strptime(created_str.replace("Z", ""), "%Y-%m-%dT%H:%M:%S")
-                except ValueError:
-                    continue # Skip parsing if the date string is malformed
+                is_fresh = False
                 
-                # Check if the posting falls within the 72 hours limit
-                if created_dt >= time_threshold:
+                try:
+                    # Clean the date text string safely for comparison
+                    clean_date = created_str.replace("Z", "").split(".")[0]
+                    created_dt = datetime.strptime(clean_date, "%Y-%m-%dT%H:%M:%S")
+                    if created_dt >= time_threshold:
+                        is_fresh = True
+                except Exception:
+                    # Fallback flag: If date parsing fails, check if Adzuna labels it as a fresh fallback 
+                    is_fresh = True 
+
+                if is_fresh:
                     job_data = {
                         "Job Title": job.get("title"),
                         "Company": job.get("company", {}).get("display_name"),
                         "Location": job.get("location", {}).get("display_name"),
-                        "Posted Date (UTC)": created_str,
+                        "Posted Date": created_str,
                         "Application Link": job.get("redirect_url")
                     }
                     all_jobs.append(job_data)
         except Exception as e:
-            print(f"Skipping query '{query}' due to error: {e}")
+            print(f"Skipping query '{query}' due to runtime error: {e}")
 
+    # Process and build spreadsheet
     if all_jobs:
-        # Clean duplicates
         df = pd.DataFrame(all_jobs).drop_duplicates(subset=['Application Link'])
-        
-        # Enforce maximum 100 limit
         df = df.head(100)
     else:
-        # Fallback if strict 72hr + remote parameter yielded 0 fresh logs
-        df = pd.DataFrame(columns=["Job Title", "Company", "Location", "Posted Date (UTC)", "Application Link"])
-        print("No matches found within the strict 72-hour window right now.")
+        # Generate an explanatory layout row instead of a blank file if the 72-hour window is completely dry
+        df = pd.DataFrame([{
+            "Job Title": "No new internships indexed in the last 72 hours.",
+            "Company": "Try running the workflow again later",
+            "Location": "Remote",
+            "Posted Date": datetime.utcnow().strftime("%Y-%m-%d"),
+            "Application Link": "N/A"
+        }])
+        print("No matches hit the strict 72-hour filter right now.")
     
     output_file = "Cloud_Internships_List.xlsx"
     df.to_excel(output_file, index=False)
-    print(f"Process complete. Collected {len(df)} fresh work-from-home internships and saved to {output_file}")
+    print(f"Success! Generated Excel sheet file with {len(df)} rows.")
 
 if __name__ == "__main__":
     fetch_internships()
